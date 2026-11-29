@@ -101,6 +101,7 @@ textarea.big{width:100%;min-height:110px;border:1px solid var(--line);border-rad
 .rate b{text-align:left;white-space:nowrap}
 .tm{border-inline-start:3px solid var(--y);padding:4px 12px;margin:8px 0;font-size:15px}
 .tm small{color:var(--mut);display:block}
+.tm div{white-space:pre-wrap}
 .edit{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
 .edit input,.edit select{border:1px solid var(--line);border-radius:10px;padding:8px 10px;background:var(--bg);min-height:42px;font-size:16px}
 .edit input{flex:1}
@@ -182,6 +183,13 @@ textarea.big{width:100%;min-height:110px;border:1px solid var(--line);border-rad
    </div>
   </div>
   <div>
+   <div class="card">
+    <h2>תודות והצלחות</h2>
+    <label for="thxNote" class="hi" style="font-size:15px">🙏 על מה אני מודה היום</label>
+    <textarea class="big" id="thxNote" placeholder="תכתוב 3 דברים שאתה מודה עליהם"></textarea>
+    <label for="winNote" class="hi" style="font-size:15px;display:block;margin-top:10px">🏆 ההצלחות שלי היום</label>
+    <textarea class="big" id="winNote" placeholder="מה הצלחת היום? גם ניצחון קטן נחשב"></textarea>
+   </div>
    <div class="card">
     <h2>איך היה היום?</h2>
     <label for="dayNote" class="hi" style="font-size:15px">מה עבד, מה היה קשה, מה לוקחים למחר</label>
@@ -277,7 +285,7 @@ function renderClient(){
    <span class="ok ${d.av[a.i]?"":"br"}">${d.av[a.i]?"עמדתי":"עוד לא סימנתי"}</span>
    <button class="nb ${d.notes[a.i]?"has":""}" data-n="${a.i}">${d.notes[a.i]?"הערה ✎":"+ הערה"}</button></div>
    <textarea class="tnote" data-tn="${a.i}" placeholder="מה קרה? מה למדת?" ${d.notes[a.i]?"":"hidden"} aria-label="הערה: ${esc(a.t)}">${esc(d.notes[a.i]||"")}</textarea></div>`).join("");
- $("dayNote").value=d.note||"";
+ $("dayNote").value=d.note||"";$("thxNote").value=d.thanks||"";$("winNote").value=d.wins||"";
  $("goals").innerHTML=c.goals.map((x,i)=>`<div class="goal"><i>${i+1}</i><div>${esc(x)}</div></div>`).join("")||'<p class="hi">המטרות ייכנסו אחרי השיחה עם דניאל</p>';
 }
 
@@ -298,6 +306,7 @@ function renderCoach(){
  const items=[...c.tasks.map(t=>({...t,r:rate(t,0)})),...c.avoid.map(a=>({...a,r:rate(a,1)}))].sort((a,b)=>a.r-b.r);
  const notes=[];keys.slice().reverse().forEach(k=>{const d=c.days[k];if(d.note)notes.push([k,"סיכום יום",d.note]);
   Object.entries(d.notes||{}).forEach(([i,t])=>{if(t){const it=[...c.tasks,...c.avoid].find(x=>x.i===i);notes.push([k,it?it.t:"",t])}})});
+ const jr=keys.slice().reverse().filter(k=>c.days[k].thanks||c.days[k].wins).slice(0,14);
  const seen=c.lastSeen?.toDate?c.lastSeen.toDate():null;
  $("cdet").innerHTML=`<div><div class="card"><h2>${esc(c.name)} · ${TODAY<c.start?"מתחיל "+fmt(c.start):"יום "+Math.min(dayNum(c,TODAY),90)+"/90"}</h2>
    <p class="hi" style="font-size:14px;margin:4px 0" dir="auto">${esc(c.email)} · ${seen?"נכנס לאחרונה "+seen.getDate()+"."+(seen.getMonth()+1)+" "+pad(seen.getHours())+":"+pad(seen.getMinutes()):"עוד לא נכנס"}</p>
@@ -309,6 +318,7 @@ function renderCoach(){
    <div class="edit"><input id="nt" placeholder="משימה חדשה" aria-label="משימה חדשה"><select id="np" aria-label="מתי"><option value="m">בוקר</option><option value="d">במהלך היום</option><option value="n">לפני השינה</option><option value="a">הימנעות</option></select><button class="btn" id="addT">הוספה</button></div></div></div>
   <div><div class="card"><h2>מטרות</h2>${c.goals.map((g,i)=>`<div class="goal"><i>${i+1}</i><div style="flex:1">${esc(g)}</div><button class="del" data-delg="${i}" aria-label="הסרה">✕</button></div>`).join("")}
    <div class="edit"><input id="ng" placeholder="מטרה חדשה" aria-label="מטרה חדשה"><button class="btn" id="addG">הוספה</button></div></div>
+  <div class="card"><h2>תודות והצלחות</h2>${jr.map(k=>{const d=c.days[k];return `<div class="tm"><small>${fmt(k)}</small>${d.thanks?`<div>🙏 ${esc(d.thanks)}</div>`:""}${d.wins?`<div>🏆 ${esc(d.wins)}</div>`:""}</div>`}).join("")||'<p class="hi">עוד לא כתב תודות או הצלחות</p>'}</div>
   <div class="card"><h2>הערות אחרונות</h2>${notes.slice(0,10).map(([k,t,x])=>`<div class="tm"><small>${fmt(k)} · ${esc(t)}</small>${esc(x)}</div>`).join("")||'<p class="hi">עוד אין הערות</p>'}</div></div>`;
 }
 
@@ -351,7 +361,9 @@ $("client").addEventListener("change",e=>{const c=cur,d=dayOf(c,sel),t=e.target;
  if(t.dataset.a){d.av[t.dataset.a]=t.checked;saveDay(c,sel);renderClient()}});
 $("client").addEventListener("input",e=>{const c=cur,d=dayOf(c,sel),t=e.target;
  if(t.dataset.tn){d.notes[t.dataset.tn]=t.value;saveDayLater(c,sel)}
- if(t.id==="dayNote"){d.note=t.value;saveDayLater(c,sel)}});
+ if(t.id==="dayNote"){d.note=t.value;saveDayLater(c,sel)}
+ if(t.id==="thxNote"){d.thanks=t.value;saveDayLater(c,sel)}
+ if(t.id==="winNote"){d.wins=t.value;saveDayLater(c,sel)}});
 $("client").addEventListener("click",e=>{const b=e.target.closest("[data-n]");if(!b)return;const ta=b.closest(".task").querySelector("textarea");ta.hidden=!ta.hidden;if(!ta.hidden)ta.focus()});
 
 // coach events
