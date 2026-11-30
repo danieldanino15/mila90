@@ -124,6 +124,13 @@ textarea.big{width:100%;min-height:110px;border:1px solid var(--line);border-rad
 .ghost{background:none;border:1.5px solid var(--line);border-radius:10px;padding:8px 14px;font-weight:700;min-height:42px}
 .toast{position:fixed;bottom:18px;inset-inline:0;margin:auto;width:max-content;max-width:90vw;background:#17150f;color:#fff;padding:10px 18px;border-radius:99px;font-weight:700;opacity:0;transition:opacity .3s;pointer-events:none;z-index:9}.toast.on{opacity:1}
 .empty{text-align:center;padding:12vh 16px;color:var(--mut);font-size:18px}
+.pop{position:fixed;inset:0;background:rgba(0,0,0,.6);display:grid;place-items:center;padding:16px;z-index:20}
+.pop .box{background:var(--card);border-radius:20px;padding:24px;max-width:440px;width:100%;box-shadow:0 10px 40px rgba(0,0,0,.35);animation:pop .4s ease}
+.pop .box .k{font-size:40px;margin-bottom:10px}.pop .box .k b{color:var(--o)}
+.pop .box p{white-space:pre-wrap;font-size:18px;font-weight:500;margin:0 0 18px}
+.pop .box .btn{width:100%;min-height:50px;font-size:17px}
+@media (prefers-reduced-motion:reduce){.pop .box{animation:none}}
+.mstat{font-size:14px;font-weight:700;margin:6px 0}.mstat.seen{color:var(--g)}.mstat.wait{color:var(--o)}
 </style>
 </head>
 <body>
@@ -220,7 +227,7 @@ textarea.big{width:100%;min-height:110px;border:1px solid var(--line);border-rad
 <script type="module">
 import {initializeApp} from "https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js";
 import {getAuth,onAuthStateChanged,GoogleAuthProvider,signInWithPopup,signInWithRedirect,sendSignInLinkToEmail,isSignInWithEmailLink,signInWithEmailLink,signOut} from "https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js";
-import {getFirestore,doc,getDoc,getDocs,setDoc,updateDoc,collection,serverTimestamp} from "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js";
+import {getFirestore,doc,getDoc,getDocs,setDoc,updateDoc,collection,serverTimestamp,deleteField} from "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js";
 import {firebaseConfig,ADMIN_EMAIL} from "./firebase-config.js";
 
 const fb=initializeApp(firebaseConfig),auth=getAuth(fb),db=getFirestore(fb);
@@ -308,6 +315,7 @@ function renderCoach(){
   Object.entries(d.notes||{}).forEach(([i,t])=>{if(t){const it=[...c.tasks,...c.avoid].find(x=>x.i===i);notes.push([k,it?it.t:"",t])}})});
  const jr=keys.slice().reverse().filter(k=>c.days[k].thanks||c.days[k].wins).slice(0,14);
  const seen=c.lastSeen?.toDate?c.lastSeen.toDate():null;
+ const tsFmt=d=>d.getDate()+"."+(d.getMonth()+1)+" "+pad(d.getHours())+":"+pad(d.getMinutes()),msgAt=a=>a?.toDate?"נשלח "+tsFmt(a.toDate()):"נשלח עכשיו";
  $("cdet").innerHTML=`<div><div class="card"><h2>${esc(c.name)} · ${TODAY<c.start?"מתחיל "+fmt(c.start):"יום "+Math.min(dayNum(c,TODAY),90)+"/90"}</h2>
    <p class="hi" style="font-size:14px;margin:4px 0" dir="auto">${esc(c.email)} · ${seen?"נכנס לאחרונה "+seen.getDate()+"."+(seen.getMonth()+1)+" "+pad(seen.getHours())+":"+pad(seen.getMinutes()):"עוד לא נכנס"}</p>
    <div class="edit"><label class="hi" style="font-size:14px">תאריך התחלה <input type="date" id="cStart" value="${c.start}"></label><button class="ghost" id="asClient">לראות כמו הלקוח</button></div>
@@ -316,7 +324,13 @@ function renderCoach(){
    ${c.tasks.map(t=>`<div class="row task"><span class="tl">${esc(t.t)} <small style="color:var(--mut)">· ${PER[t.p]}</small></span><button class="del" data-del="${t.i}" aria-label="הסרה">✕</button></div>`).join("")}
    ${c.avoid.map(a=>`<div class="row task"><span class="tl">${esc(a.t)} <small style="color:var(--mut)">· הימנעות</small></span><button class="del" data-dela="${a.i}" aria-label="הסרה">✕</button></div>`).join("")}
    <div class="edit"><input id="nt" placeholder="משימה חדשה" aria-label="משימה חדשה"><select id="np" aria-label="מתי"><option value="m">בוקר</option><option value="d">במהלך היום</option><option value="n">לפני השינה</option><option value="a">הימנעות</option></select><button class="btn" id="addT">הוספה</button></div></div></div>
-  <div><div class="card"><h2>מטרות</h2>${c.goals.map((g,i)=>`<div class="goal"><i>${i+1}</i><div style="flex:1">${esc(g)}</div><button class="del" data-delg="${i}" aria-label="הסרה">✕</button></div>`).join("")}
+  <div><div class="card"><h2>מסר שיקפוץ לו</h2>
+   ${c.msg?.t?`<div class="tm"><small>${msgAt(c.msg.at)}</small><div>${esc(c.msg.t)}</div></div>
+   <div class="mstat ${c.msg.seen?"seen":"wait"}">${c.msg.seen?"✓ ראה את המסר"+(c.msg.seen.toDate?" · "+tsFmt(c.msg.seen.toDate()):""):"⏳ עוד לא ראה. יקפוץ לו בכניסה הבאה"}</div>
+   <button class="ghost" id="delMsg">מחיקת המסר</button>`:'<p class="hi" style="font-size:15px">תכתוב לו משהו, וזה יקפוץ לו על המסך בפעם הבאה שהוא נכנס לאפליקציה</p>'}
+   <textarea class="big" id="nm" placeholder="אהלן אחי, …" aria-label="מסר חדש" style="margin-top:10px;min-height:90px"></textarea>
+   <div class="edit" style="margin-top:6px"><button class="btn" id="sendMsg">${c.msg?.t?"שליחת מסר חדש (מחליף את הקודם)":"שליחה"}</button></div></div>
+  <div class="card"><h2>מטרות</h2>${c.goals.map((g,i)=>`<div class="goal"><i>${i+1}</i><div style="flex:1">${esc(g)}</div><button class="del" data-delg="${i}" aria-label="הסרה">✕</button></div>`).join("")}
    <div class="edit"><input id="ng" placeholder="מטרה חדשה" aria-label="מטרה חדשה"><button class="btn" id="addG">הוספה</button></div></div>
   <div class="card"><h2>תודות והצלחות</h2>${jr.map(k=>{const d=c.days[k];return `<div class="tm"><small>${fmt(k)}</small>${d.thanks?`<div>🙏 ${esc(d.thanks)}</div>`:""}${d.wins?`<div>🏆 ${esc(d.wins)}</div>`:""}</div>`}).join("")||'<p class="hi">עוד לא כתב תודות או הצלחות</p>'}</div>
   <div class="card"><h2>הערות אחרונות</h2>${notes.slice(0,10).map(([k,t,x])=>`<div class="tm"><small>${fmt(k)} · ${esc(t)}</small>${esc(x)}</div>`).join("")||'<p class="hi">עוד אין הערות</p>'}</div></div>`;
@@ -336,9 +350,13 @@ onAuthStateChanged(auth,async u=>{
  try{
   if(isAdmin){$("seg").hidden=false;await loadAll();view("coach")}
   else{const s=await getDoc(doc(db,"clients",email));if(!s.exists()){show("noChal");return}
-   cur=norm(s.data());sel=TODAY;view("client");updateDoc(ref(cur),{lastSeen:serverTimestamp()}).catch(()=>{})}
+   cur=norm(s.data());sel=TODAY;view("client");updateDoc(ref(cur),{lastSeen:serverTimestamp()}).catch(()=>{});showMsg()}
  }catch(e){console.error(e);$("noChal").innerHTML="משהו לא נטען. נסה לרענן את העמוד.<br><small dir=ltr>"+esc(e.code||e.message)+"</small>";show("noChal")}
 });
+
+// coach message popup (shown once to the client, then marked seen)
+function showMsg(){const m=cur?.msg;if(!m?.t||m.seen)return;$("popM").textContent=m.t;$("pop").hidden=false;$("popOk").focus()}
+$("popOk").onclick=()=>{$("pop").hidden=true;if(cur?.msg&&!isAdmin)updateDoc(ref(cur),{"msg.seen":serverTimestamp()}).then(()=>cur.msg.seen=true).catch(()=>{})};
 
 // login
 const lmsg=(t,err)=>{$("lmsg").textContent=t;$("lmsg").classList.toggle("err",!!err)};
@@ -385,8 +403,16 @@ $("coach").addEventListener("click",e=>{const c=clients.find(x=>x.email===coachS
  const d3=e.target.closest("[data-delg]");if(d3){c.goals.splice(+d3.dataset.delg,1);saveF(c,{goals:c.goals});renderCoach();return}
  if(e.target.id==="addT"){const t=$("nt").value.trim(),p=$("np").value;if(!t)return;const i="x"+Date.now();
   if(p==="a"){c.avoid.push({i,t});saveF(c,{avoid:c.avoid})}else{c.tasks.push({i,t,p});saveF(c,{tasks:c.tasks})}renderCoach()}
+ if(e.target.id==="sendMsg"){const t=$("nm").value.trim();if(!t){toast("תכתוב קודם את המסר");return}
+  c.msg={t,at:null,seen:null};updateDoc(ref(c),{msg:{t,at:serverTimestamp(),seen:null}}).then(()=>toast("נשלח ✓ יקפוץ לו בכניסה הבאה")).catch(fail);renderCoach();return}
+ if(e.target.id==="delMsg"){delete c.msg;updateDoc(ref(c),{msg:deleteField()}).then(()=>toast("נמחק")).catch(fail);renderCoach();return}
  if(e.target.id==="addG"){const g=$("ng").value.trim();if(!g)return;c.goals.push(g);saveF(c,{goals:c.goals});renderCoach()}});
 </script>
+<div class="pop" id="pop" hidden role="dialog" aria-modal="true" aria-labelledby="popT"><div class="box">
+ <div class="k" id="popT">מסר <b>מדניאל</b></div>
+ <p id="popM"></p>
+ <button class="btn" id="popOk">קיבלתי 💪</button>
+</div></div>
 <div class="toast" id="toast" role="status"></div>
 </body>
 </html>
