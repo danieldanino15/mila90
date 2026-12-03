@@ -228,7 +228,7 @@ textarea.big{width:100%;min-height:110px;border:1px solid var(--line);border-rad
 import {initializeApp} from "https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js";
 import {getAuth,onAuthStateChanged,GoogleAuthProvider,signInWithPopup,signInWithRedirect,sendSignInLinkToEmail,isSignInWithEmailLink,signInWithEmailLink,signOut} from "https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js";
 import {getFirestore,doc,getDoc,getDocs,setDoc,updateDoc,collection,serverTimestamp,deleteField} from "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js";
-import {firebaseConfig,ADMIN_EMAIL} from "./firebase-config.js";
+import {firebaseConfig,ADMIN_EMAIL,BLOCKED} from "./firebase-config.js";
 
 const fb=initializeApp(firebaseConfig),auth=getAuth(fb),db=getFirestore(fb);
 const $=id=>document.getElementById(id);
@@ -350,7 +350,8 @@ onAuthStateChanged(auth,async u=>{
  try{
   if(isAdmin){$("seg").hidden=false;await loadAll();view("coach")}
   else{const s=await getDoc(doc(db,"clients",email));if(!s.exists()){show("noChal");return}
-   cur=norm(s.data());sel=TODAY;view("client");updateDoc(ref(cur),{lastSeen:serverTimestamp()}).catch(()=>{});showMsg()}
+   const bd=s.data();if((BLOCKED||[]).some(b=>email===b.toLowerCase()||(bd.name||"").includes(b))){$("noChal").innerHTML="הגישה שלך לאפליקציה נסגרה.<br>לפרטים דבר עם דניאל.";show("noChal");return}
+   cur=norm(bd);sel=TODAY;view("client");updateDoc(ref(cur),{lastSeen:serverTimestamp()}).catch(()=>{});showMsg()}
  }catch(e){console.error(e);$("noChal").innerHTML="משהו לא נטען. נסה לרענן את העמוד.<br><small dir=ltr>"+esc(e.code||e.message)+"</small>";show("noChal")}
 });
 
