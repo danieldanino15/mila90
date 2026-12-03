@@ -7,3 +7,7 @@ export const firebaseConfig = {
   appId: "1:1048243048682:web:fda9820bfb98e67f704793"
 };
 export const ADMIN_EMAIL = "danieldanino15@gmail.com";
+
+// לקוחות שהגישה שלהם לאפליקציה נסגרה (לפי מייל או שם). הנתונים שלהם נשמרים.
+// כדי להחזיר מישהו: למחוק אותו מהרשימה.
+export const BLOCKED = ["אלמוג"];
