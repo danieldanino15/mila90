@@ -130,6 +130,13 @@ textarea.big{width:100%;min-height:110px;border:1px solid var(--line);border-rad
 .pop .box p{white-space:pre-wrap;font-size:18px;font-weight:500;margin:0 0 18px}
 .pop .box .btn{width:100%;min-height:50px;font-size:17px}
 @media (prefers-reduced-motion:reduce){.pop .box{animation:none}}
+.wkh{display:flex;align-items:center;gap:10px}.wkh .tl{font-weight:700}
+.wk .bar{height:10px;margin:6px 0 8px}
+.wk .tm .nb{padding:2px 6px;min-height:28px;font-size:13px}
+.wf{display:grid;gap:8px;background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:10px;margin-top:8px}
+.wf select,.wf textarea{border:1px solid var(--line);border-radius:10px;padding:8px 10px;background:var(--card);font-size:16px;width:100%}
+.wf textarea{min-height:64px;resize:vertical}
+.wdone{color:var(--g);font-weight:900;font-size:15px}
 .mstat{font-size:14px;font-weight:700;margin:6px 0}.mstat.seen{color:var(--g)}.mstat.wait{color:var(--o)}
 </style>
 </head>
@@ -183,6 +190,11 @@ textarea.big{width:100%;min-height:110px;border:1px solid var(--line);border-rad
     </div>
     <div class="celebrate" id="cele">יום מושלם. עמדת במילה שלך 🔥</div>
     <div id="tasks"></div>
+   </div>
+   <div class="card" id="wkCard" hidden>
+    <h2>משימות שבועיות</h2>
+    <p class="hi" id="wkRange" style="font-size:14px;margin:0 0 4px"></p>
+    <div id="weekly"></div>
    </div>
    <div class="card">
     <h2>הימנעויות</h2>
@@ -255,6 +267,10 @@ const dayOf=(c,k)=>c.days[k]||(c.days[k]={done:{},av:{},notes:{},note:""});
 const score=(c,k)=>{const d=c.days[k];if(!d)return null;const tot=c.tasks.length+c.avoid.length;if(!tot)return 0;
  const n=c.tasks.filter(t=>d.done?.[t.i]).length+c.avoid.filter(a=>d.av?.[a.i]).length;return Math.round(n/tot*100)};
 const lvl=p=>p==null?"":p>=100?"l3":p>=60?"l2":p>0?"l1":"";
+const wkOf=k=>addD(k,-new Date(k+"T12:00").getDay());
+const dm=k=>{const d=new Date(k+"T12:00");return d.getDate()+"."+(d.getMonth()+1)};
+const wkTxt=wk=>"שבוע "+dm(wk)+"–"+dm(addD(wk,6));
+const saveWk=(c,wk,i)=>updateDoc(ref(c),{["weeks."+wk+"."+i]:c.weeks[wk][i]}).then(()=>toast("נשמר ✓")).catch(fail);
 const dayNum=(c,k)=>diff(c.start,k)+1;
 function streak(c){let s=0,k=TODAY;if((score(c,k)??0)<60)k=addD(k,-1);while(diff(c.start,k)>=0&&(score(c,k)??0)>=60){s++;k=addD(k,-1)}return s}
 function avg(c,n){let t=0,m=0;for(let i=0;i<n;i++){const k=addD(TODAY,-i);if(diff(c.start,k)<0)break;t+=score(c,k)??0;m++}return m?Math.round(t/m):0}
@@ -292,6 +308,19 @@ function renderClient(){
    <span class="ok ${d.av[a.i]?"":"br"}">${d.av[a.i]?"עמדתי":"עוד לא סימנתי"}</span>
    <button class="nb ${d.notes[a.i]?"has":""}" data-n="${a.i}">${d.notes[a.i]?"הערה ✎":"+ הערה"}</button></div>
    <textarea class="tnote" data-tn="${a.i}" placeholder="מה קרה? מה למדת?" ${d.notes[a.i]?"":"hidden"} aria-label="הערה: ${esc(a.t)}">${esc(d.notes[a.i]||"")}</textarea></div>`).join("");
+ const wk=wkOf(sel),W=c.weeks[wk]||{},wDays=[...Array(7)].map((_,i)=>addD(wk,i)).filter(k=>k<=TODAY&&k>=c.start);
+ $("wkCard").hidden=!c.weekly.length;$("wkRange").textContent=wkTxt(wk);
+ $("weekly").innerHTML=c.weekly.map(w=>{const L=W[w.i]||[],n=L.length;return `<div class="task wk">
+  <div class="wkh"><span class="tl">${esc(w.t)}</span><span class="pct">${n}/${w.n}</span></div>
+  <div class="bar" aria-hidden="true"><i style="width:${Math.min(100,Math.round(n/w.n*100))}%"></i></div>
+  ${n>=w.n?'<div class="wdone">עמדת ביעד של השבוע 🔥</div>':""}
+  ${L.map((e,j)=>`<div class="tm"><small>${fmt(e.d)} <button class="nb" data-wdel="${w.i}" data-j="${j}" aria-label="מחיקה">מחיקה ✕</button></small>${e.w?`<div>💪 ${esc(e.w)}</div>`:""}${e.f?`<div>🧠 ${esc(e.f)}</div>`:""}</div>`).join("")}
+  <button class="nb has" data-wadd="${w.i}">+ סימנתי ${esc(w.t)}</button>
+  <div class="wf" data-wf="${w.i}" hidden>
+   <label class="hi" style="font-size:14px">באיזה יום<select data-wd>${wDays.map(k=>`<option value="${k}" ${k===sel?"selected":""}>${fmt(k)}</option>`).join("")}</select></label>
+   <textarea data-ww placeholder="מה עשית?" aria-label="מה עשית"></textarea>
+   <textarea data-wfeel placeholder="איך הרגשת?" aria-label="איך הרגשת"></textarea>
+   <button class="btn" data-wsave="${w.i}">שמירה</button></div></div>`}).join("");
  $("dayNote").value=d.note||"";$("thxNote").value=d.thanks||"";$("winNote").value=d.wins||"";
  $("goals").innerHTML=c.goals.map((x,i)=>`<div class="goal"><i>${i+1}</i><div>${esc(x)}</div></div>`).join("")||'<p class="hi">המטרות ייכנסו אחרי השיחה עם דניאל</p>';
 }
@@ -314,6 +343,7 @@ function renderCoach(){
  const notes=[];keys.slice().reverse().forEach(k=>{const d=c.days[k];if(d.note)notes.push([k,"סיכום יום",d.note]);
   Object.entries(d.notes||{}).forEach(([i,t])=>{if(t){const it=[...c.tasks,...c.avoid].find(x=>x.i===i);notes.push([k,it?it.t:"",t])}})});
  const jr=keys.slice().reverse().filter(k=>c.days[k].thanks||c.days[k].wins).slice(0,14);
+ const wks=[];for(let wk=wkOf(TODAY);wks.length<4&&wk>=wkOf(c.start);wk=addD(wk,-7))wks.push(wk);
  const seen=c.lastSeen?.toDate?c.lastSeen.toDate():null;
  const tsFmt=d=>d.getDate()+"."+(d.getMonth()+1)+" "+pad(d.getHours())+":"+pad(d.getMinutes()),msgAt=a=>a?.toDate?"נשלח "+tsFmt(a.toDate()):"נשלח עכשיו";
  $("cdet").innerHTML=`<div><div class="card"><h2>${esc(c.name)} · ${TODAY<c.start?"מתחיל "+fmt(c.start):"יום "+Math.min(dayNum(c,TODAY),90)+"/90"}</h2>
@@ -323,7 +353,9 @@ function renderCoach(){
   <div class="card"><h2>משימות והימנעויות</h2>
    ${c.tasks.map(t=>`<div class="row task"><span class="tl">${esc(t.t)} <small style="color:var(--mut)">· ${PER[t.p]}</small></span><button class="del" data-del="${t.i}" aria-label="הסרה">✕</button></div>`).join("")}
    ${c.avoid.map(a=>`<div class="row task"><span class="tl">${esc(a.t)} <small style="color:var(--mut)">· הימנעות</small></span><button class="del" data-dela="${a.i}" aria-label="הסרה">✕</button></div>`).join("")}
-   <div class="edit"><input id="nt" placeholder="משימה חדשה" aria-label="משימה חדשה"><select id="np" aria-label="מתי"><option value="m">בוקר</option><option value="d">במהלך היום</option><option value="n">לפני השינה</option><option value="a">הימנעות</option></select><button class="btn" id="addT">הוספה</button></div></div></div>
+   ${c.weekly.map(w=>`<div class="row task"><span class="tl">${esc(w.t)} <small style="color:var(--mut)">· שבועי, יעד</small></span><input type="number" min="1" max="14" value="${w.n}" data-wn="${w.i}" aria-label="יעד בשבוע: ${esc(w.t)}" style="width:64px;border:1px solid var(--line);border-radius:10px;padding:6px;background:var(--bg);min-height:38px"><small style="color:var(--mut)">בשבוע</small><button class="del" data-delw="${w.i}" aria-label="הסרה">✕</button></div>`).join("")}
+   <div class="edit"><input id="nt" placeholder="משימה חדשה" aria-label="משימה חדשה"><select id="np" aria-label="מתי"><option value="m">בוקר</option><option value="d">במהלך היום</option><option value="n">לפני השינה</option><option value="a">הימנעות</option><option value="w">שבועית</option></select><label class="hi" id="nnL" hidden style="font-size:14px;display:flex;align-items:center;gap:6px">יעד בשבוע <input id="nn" type="number" min="1" max="14" value="3" style="width:70px;flex:none"></label><button class="btn" id="addT">הוספה</button></div></div>
+  ${c.weekly.length?`<div class="card"><h2>משימות שבועיות</h2>${wks.map(wk=>`<h3>${wkTxt(wk)}${wk===wkOf(TODAY)?" · השבוע":""}</h3>`+c.weekly.map(w=>{const L=c.weeks[wk]?.[w.i]||[];return `<div class="rate"><span>${esc(w.t)}</span><span class="bg"><i style="width:${Math.min(100,Math.round(L.length/w.n*100))}%"></i></span><b>${L.length}/${w.n}</b></div>`+L.map(e=>`<div class="tm"><small>${fmt(e.d)}</small>${e.w?`<div>💪 ${esc(e.w)}</div>`:""}${e.f?`<div>🧠 ${esc(e.f)}</div>`:""}</div>`).join("")}).join("")).join("")}</div>`:""}</div>
   <div><div class="card"><h2>מסר שיקפוץ לו</h2>
    ${c.msg?.t?`<div class="tm"><small>${msgAt(c.msg.at)}</small><div>${esc(c.msg.t)}</div></div>
    <div class="mstat ${c.msg.seen?"seen":"wait"}">${c.msg.seen?"✓ ראה את המסר"+(c.msg.seen.toDate?" · "+tsFmt(c.msg.seen.toDate()):""):"⏳ עוד לא ראה. יקפוץ לו בכניסה הבאה"}</div>
@@ -341,7 +373,7 @@ function view(v){show(v);$("vClient").classList.toggle("on",v==="client");$("vCo
  v==="client"?renderClient():renderCoach()}
 
 async function loadAll(){const s=await getDocs(collection(db,"clients"));clients=s.docs.map(d=>norm(d.data())).sort((a,b)=>a.name.localeCompare(b.name,"he"))}
-const norm=c=>({goals:[],tasks:[],avoid:[],days:{},...c});
+const norm=c=>({goals:[],tasks:[],avoid:[],days:{},weekly:[],weeks:{},...c});
 
 onAuthStateChanged(auth,async u=>{
  if(!u){$("seg").hidden=true;$("out").hidden=true;$("who").textContent="";show("login");return}
@@ -383,7 +415,13 @@ $("client").addEventListener("input",e=>{const c=cur,d=dayOf(c,sel),t=e.target;
  if(t.id==="dayNote"){d.note=t.value;saveDayLater(c,sel)}
  if(t.id==="thxNote"){d.thanks=t.value;saveDayLater(c,sel)}
  if(t.id==="winNote"){d.wins=t.value;saveDayLater(c,sel)}});
-$("client").addEventListener("click",e=>{const b=e.target.closest("[data-n]");if(!b)return;const ta=b.closest(".task").querySelector("textarea");ta.hidden=!ta.hidden;if(!ta.hidden)ta.focus()});
+$("client").addEventListener("click",e=>{const c=cur,t=e.target;
+ const wa=t.closest("[data-wadd]");if(wa){const f=wa.parentNode.querySelector(".wf");f.hidden=!f.hidden;if(!f.hidden)f.querySelector("[data-ww]").focus();return}
+ const ws=t.closest("[data-wsave]");if(ws){const f=ws.closest(".wf"),d=f.querySelector("[data-wd]").value,w=f.querySelector("[data-ww]").value.trim(),fl=f.querySelector("[data-wfeel]").value.trim();
+  if(!d){toast("אין יום פתוח לסימון בשבוע הזה");return}const wk=wkOf(d),i=ws.dataset.wsave;
+  ((c.weeks[wk]||(c.weeks[wk]={}))[i]||(c.weeks[wk][i]=[])).push({d,w,f:fl});c.weeks[wk][i].sort((a,b)=>a.d<b.d?-1:1);saveWk(c,wk,i);renderClient();return}
+ const wd=t.closest("[data-wdel]");if(wd){if(!confirm("למחוק את הרישום הזה?"))return;const wk=wkOf(sel),i=wd.dataset.wdel;c.weeks[wk][i].splice(+wd.dataset.j,1);saveWk(c,wk,i);renderClient();return}
+ const b=t.closest("[data-n]");if(!b)return;const ta=b.closest(".task").querySelector("textarea");ta.hidden=!ta.hidden;if(!ta.hidden)ta.focus()});
 
 // coach events
 $("newBtn").onclick=()=>{$("newForm").hidden=false;$("ncStart").value=TODAY;$("ncName").focus()};
@@ -395,15 +433,19 @@ $("ncSave").onclick=async()=>{const name=$("ncName").value.trim(),email=$("ncEma
  const c={name,email,start,goals:$("ncGoals").value.split("\n").map(s=>s.trim()).filter(Boolean),
   tasks:TASKS.map(([i,t,p])=>({i,t,p})),avoid:AVOID.map(([i,t])=>({i,t})),days:{},created:serverTimestamp()};
  try{await setDoc(doc(db,"clients",email),c);await loadAll();coachSel=email;$("newForm").hidden=true;["ncName","ncEmail","ncGoals"].forEach(x=>$(x).value="");renderCoach();toast(name+" נוסף ✓")}catch(e){fail(e)}};
-$("coach").addEventListener("change",e=>{const c=clients.find(x=>x.email===coachSel);if(e.target.id==="cStart"&&e.target.value){c.start=e.target.value;saveF(c,{start:c.start});renderCoach()}});
+$("coach").addEventListener("change",e=>{const c=clients.find(x=>x.email===coachSel);
+ if(e.target.id==="np"){$("nnL").hidden=e.target.value!=="w";return}
+ if(e.target.dataset.wn){const w=c.weekly.find(x=>x.i===e.target.dataset.wn),n=Math.max(1,Math.min(14,+e.target.value||1));w.n=n;saveF(c,{weekly:c.weekly});renderCoach();return}if(e.target.id==="cStart"&&e.target.value){c.start=e.target.value;saveF(c,{start:c.start});renderCoach()}});
 $("coach").addEventListener("click",e=>{const c=clients.find(x=>x.email===coachSel);
  const cc=e.target.closest("[data-c]");if(cc){coachSel=cc.dataset.c;renderCoach();return}
  if(e.target.id==="asClient"){sel=TODAY;view("client");return}
  const d1=e.target.closest("[data-del]");if(d1){c.tasks=c.tasks.filter(t=>t.i!==d1.dataset.del);saveF(c,{tasks:c.tasks});renderCoach();return}
  const d2=e.target.closest("[data-dela]");if(d2){c.avoid=c.avoid.filter(a=>a.i!==d2.dataset.dela);saveF(c,{avoid:c.avoid});renderCoach();return}
+ const d4=e.target.closest("[data-delw]");if(d4){c.weekly=c.weekly.filter(w=>w.i!==d4.dataset.delw);saveF(c,{weekly:c.weekly});renderCoach();return}
  const d3=e.target.closest("[data-delg]");if(d3){c.goals.splice(+d3.dataset.delg,1);saveF(c,{goals:c.goals});renderCoach();return}
  if(e.target.id==="addT"){const t=$("nt").value.trim(),p=$("np").value;if(!t)return;const i="x"+Date.now();
-  if(p==="a"){c.avoid.push({i,t});saveF(c,{avoid:c.avoid})}else{c.tasks.push({i,t,p});saveF(c,{tasks:c.tasks})}renderCoach()}
+  if(p==="w"){c.weekly.push({i,t,n:Math.max(1,Math.min(14,+$("nn").value||1))});saveF(c,{weekly:c.weekly})}
+  else if(p==="a"){c.avoid.push({i,t});saveF(c,{avoid:c.avoid})}else{c.tasks.push({i,t,p});saveF(c,{tasks:c.tasks})}renderCoach()}
  if(e.target.id==="sendMsg"){const t=$("nm").value.trim();if(!t){toast("תכתוב קודם את המסר");return}
   c.msg={t,at:null,seen:null};updateDoc(ref(c),{msg:{t,at:serverTimestamp(),seen:null}}).then(()=>toast("נשלח ✓ יקפוץ לו בכניסה הבאה")).catch(fail);renderCoach();return}
  if(e.target.id==="delMsg"){delete c.msg;updateDoc(ref(c),{msg:deleteField()}).then(()=>toast("נמחק")).catch(fail);renderCoach();return}
