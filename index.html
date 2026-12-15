@@ -137,6 +137,13 @@ textarea.big{width:100%;min-height:110px;border:1px solid var(--line);border-rad
 .wf select,.wf textarea{border:1px solid var(--line);border-radius:10px;padding:8px 10px;background:var(--card);font-size:16px;width:100%}
 .wf textarea{min-height:64px;resize:vertical}
 .wdone{color:var(--g);font-weight:900;font-size:15px}
+.wos{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:10px 0}
+.wos div{background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:8px 6px;text-align:center;font-size:13px;font-weight:700;color:var(--mut)}
+.wos b{display:block;font-family:Karantina;font-size:38px;line-height:1;color:var(--ink)}
+.wos .hot b{color:var(--o)}
+.yn{display:flex;gap:8px}.yn button{flex:1;min-height:46px;border:1.5px solid var(--line);border-radius:10px;background:var(--card);font-weight:900;font-size:17px}
+.yn button.on{background:var(--y);border-color:var(--y);color:#17150f}
+@media (max-width:420px){.wos{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .mstat{font-size:14px;font-weight:700;margin:6px 0}.mstat.seen{color:var(--g)}.mstat.wait{color:var(--o)}
 </style>
 </head>
@@ -195,6 +202,19 @@ textarea.big{width:100%;min-height:110px;border:1px solid var(--line);border-rad
     <h2>משימות שבועיות</h2>
     <p class="hi" id="wkRange" style="font-size:14px;margin:0 0 4px"></p>
     <div id="weekly"></div>
+   </div>
+   <div class="card" id="woCard" hidden>
+    <h2>יומן אימונים</h2>
+    <div class="wos" id="woStats"></div>
+    <button class="btn" id="woAdd" style="width:100%">+ תיעוד אימון</button>
+    <div class="wf" id="woForm" hidden>
+     <label class="hi" style="font-size:14px">באיזה יום<select id="woDay"></select></label>
+     <div class="hi" style="font-size:15px;font-weight:700;color:var(--ink)">הזעת? 💦</div>
+     <div class="yn" id="woSweat"><button type="button" data-sw="1">כן</button><button type="button" data-sw="0">לא</button></div>
+     <textarea id="woNote" placeholder="הערות: מה עשית, איך הרגשת, מה לשפר" aria-label="הערות לאימון"></textarea>
+     <button class="btn" id="woSave">שמירה</button>
+    </div>
+    <div id="woList"></div>
    </div>
    <div class="card">
     <h2>הימנעויות</h2>
@@ -257,7 +277,7 @@ const PER={m:"בוקר",d:"במהלך היום",n:"לפני השינה"};
 const TASKS=[["t1","סידור מיטה","m"],["t2","מתיחות","m"],["t3","כתיבת תודות","m"],["t4","קריאת מכתב לעצמי","m"],["t5","2 ליטר מים","d"],["t6","אימון","d"],["t7","חצי שעה על המטרה שלי","d"],["t8","חצי שעה בלי מסך","n"],["t9","כתיבת הצלחות","n"],["t10","5 עמודים בספר","n"]];
 const AVOID=[["a1","שמרתי זרע"],["a2","בלי סמים"],["a3","בלי אלכוהול"]];
 
-let clients=[],cur=null,isAdmin=false,sel=TODAY,coachSel=null;
+let woSw=null,clients=[],cur=null,isAdmin=false,sel=TODAY,coachSel=null;
 const ref=c=>doc(db,"clients",c.email);
 const toast=t=>{const e=$("toast");e.textContent=t;e.classList.add("on");clearTimeout(toast.h);toast.h=setTimeout(()=>e.classList.remove("on"),2200)};
 const fail=e=>{console.error(e);toast("לא נשמר. בדוק חיבור ונסה שוב")};
@@ -272,6 +292,12 @@ const dm=k=>{const d=new Date(k+"T12:00");return d.getDate()+"."+(d.getMonth()+1
 const wkTxt=wk=>"שבוע "+dm(wk)+"–"+dm(addD(wk,6));
 const saveWk=(c,wk,i)=>updateDoc(ref(c),{["weeks."+wk+"."+i]:c.weeks[wk][i]}).then(()=>toast("נשמר ✓")).catch(fail);
 const dayNum=(c,k)=>diff(c.start,k)+1;
+// workout log: c.wo=[{d,s,n}] (s: sweat true/false)
+function woStats(c){const L=(c.wo||[]).filter(e=>e.d>=c.start),wk=wkOf(TODAY),sw=L.filter(e=>e.s).length,
+ weeks=Math.max(1,Math.ceil((Math.min(diff(c.start,TODAY),89)+1)/7));
+ return `<div><b>${L.length}</b>אימונים בתהליך</div><div><b>${L.filter(e=>e.d>=wk&&e.d<=TODAY).length}</b>השבוע</div><div class="hot"><b>${sw}</b>הזעתי 💦</div><div><b>${(L.length/weeks).toFixed(1).replace(".0","")}</b>ממוצע לשבוע</div>`}
+const woItem=(e,j)=>`<div class="tm"><small>${fmt(e.d)} · ${e.s?"הזעתי 💦":"לא הזעתי"}${j!=null?` <button class="nb" data-wodel="${j}" aria-label="מחיקה">מחיקה ✕</button>`:""}</small>${e.n?`<div>${esc(e.n)}</div>`:""}</div>`;
+const saveWo=c=>updateDoc(ref(c),{wo:c.wo}).then(()=>toast("נשמר ✓")).catch(fail);
 function streak(c){let s=0,k=TODAY;if((score(c,k)??0)<60)k=addD(k,-1);while(diff(c.start,k)>=0&&(score(c,k)??0)>=60){s++;k=addD(k,-1)}return s}
 function avg(c,n){let t=0,m=0;for(let i=0;i<n;i++){const k=addD(TODAY,-i);if(diff(c.start,k)<0)break;t+=score(c,k)??0;m++}return m?Math.round(t/m):0}
 
@@ -321,6 +347,9 @@ function renderClient(){
    <textarea data-ww placeholder="מה עשית?" aria-label="מה עשית"></textarea>
    <textarea data-wfeel placeholder="איך הרגשת?" aria-label="איך הרגשת"></textarea>
    <button class="btn" data-wsave="${w.i}">שמירה</button></div></div>`}).join("");
+ $("woCard").hidden=!c.woOn;if(c.woOn){$("woStats").innerHTML=woStats(c);
+  const ks=[],dv=$("woForm").hidden?sel:$("woDay").value;for(let k=TODAY;k>=c.start&&ks.length<14;k=addD(k,-1))ks.push(k);$("woDay").innerHTML=ks.map(k=>`<option value="${k}" ${k===dv?"selected":""}>${fmt(k)}</option>`).join("");
+  $("woList").innerHTML=(c.wo||[]).map((e,j)=>[e,j]).reverse().slice(0,10).map(([e,j])=>woItem(e,j)).join("")}
  $("dayNote").value=d.note||"";$("thxNote").value=d.thanks||"";$("winNote").value=d.wins||"";
  $("goals").innerHTML=c.goals.map((x,i)=>`<div class="goal"><i>${i+1}</i><div>${esc(x)}</div></div>`).join("")||'<p class="hi">המטרות ייכנסו אחרי השיחה עם דניאל</p>';
 }
@@ -348,7 +377,7 @@ function renderCoach(){
  const tsFmt=d=>d.getDate()+"."+(d.getMonth()+1)+" "+pad(d.getHours())+":"+pad(d.getMinutes()),msgAt=a=>a?.toDate?"נשלח "+tsFmt(a.toDate()):"נשלח עכשיו";
  $("cdet").innerHTML=`<div><div class="card"><h2>${esc(c.name)} · ${TODAY<c.start?"מתחיל "+fmt(c.start):"יום "+Math.min(dayNum(c,TODAY),90)+"/90"}</h2>
    <p class="hi" style="font-size:14px;margin:4px 0" dir="auto">${esc(c.email)} · ${seen?"נכנס לאחרונה "+seen.getDate()+"."+(seen.getMonth()+1)+" "+pad(seen.getHours())+":"+pad(seen.getMinutes()):"עוד לא נכנס"}</p>
-   <div class="edit"><label class="hi" style="font-size:14px">תאריך התחלה <input type="date" id="cStart" value="${c.start}"></label><button class="ghost" id="asClient">לראות כמו הלקוח</button><button class="ghost" id="delClient" style="color:var(--r);border-color:var(--r)">מחיקת לקוח</button></div>
+   <div class="edit"><label class="hi" style="font-size:14px">תאריך התחלה <input type="date" id="cStart" value="${c.start}"></label><label class="hi" style="font-size:15px;display:flex;align-items:center;gap:6px"><input type="checkbox" class="chk" id="woOn" ${c.woOn?"checked":""}>יומן אימונים</label><button class="ghost" id="asClient">לראות כמו הלקוח</button><button class="ghost" id="delClient" style="color:var(--r);border-color:var(--r)">מחיקת לקוח</button></div>
    <h3>מה הכי חלש אצלו (מהנמוך לגבוה)</h3>${keys.length?items.map(x=>`<div class="rate"><span>${esc(x.t)}</span><span class="bg"><i style="width:${x.r}%"></i></span><b>${x.r}%</b></div>`).join(""):'<p class="hi">עוד אין סימונים</p>'}</div>
   <div class="card"><h2>משימות והימנעויות</h2>
    ${c.tasks.map(t=>`<div class="row task"><span class="tl">${esc(t.t)} <small style="color:var(--mut)">· ${PER[t.p]}</small></span><button class="del" data-del="${t.i}" aria-label="הסרה">✕</button></div>`).join("")}
@@ -364,6 +393,7 @@ function renderCoach(){
    <div class="edit" style="margin-top:6px"><button class="btn" id="sendMsg">${c.msg?.t?"שליחת מסר חדש (מחליף את הקודם)":"שליחה"}</button></div></div>
   <div class="card"><h2>מטרות</h2>${c.goals.map((g,i)=>`<div class="goal"><i>${i+1}</i><div style="flex:1">${esc(g)}</div><button class="del" data-delg="${i}" aria-label="הסרה">✕</button></div>`).join("")}
    <div class="edit"><input id="ng" placeholder="מטרה חדשה" aria-label="מטרה חדשה"><button class="btn" id="addG">הוספה</button></div></div>
+  ${c.woOn||c.wo?.length?`<div class="card"><h2>יומן אימונים</h2><div class="wos">${woStats(c)}</div>${(c.wo||[]).slice().reverse().slice(0,10).map(e=>woItem(e)).join("")||'<p class="hi">עוד לא תיעד אימון</p>'}</div>`:""}
   <div class="card"><h2>תודות והצלחות</h2>${jr.map(k=>{const d=c.days[k];return `<div class="tm"><small>${fmt(k)}</small>${d.thanks?`<div>🙏 ${esc(d.thanks)}</div>`:""}${d.wins?`<div>🏆 ${esc(d.wins)}</div>`:""}</div>`}).join("")||'<p class="hi">עוד לא כתב תודות או הצלחות</p>'}</div>
   <div class="card"><h2>הערות אחרונות</h2>${notes.slice(0,10).map(([k,t,x])=>`<div class="tm"><small>${fmt(k)} · ${esc(t)}</small>${esc(x)}</div>`).join("")||'<p class="hi">עוד אין הערות</p>'}</div></div>`;
 }
@@ -421,6 +451,13 @@ $("client").addEventListener("click",e=>{const c=cur,t=e.target;
   if(!d){toast("אין יום פתוח לסימון בשבוע הזה");return}const wk=wkOf(d),i=ws.dataset.wsave;
   ((c.weeks[wk]||(c.weeks[wk]={}))[i]||(c.weeks[wk][i]=[])).push({d,w,f:fl});c.weeks[wk][i].sort((a,b)=>a.d<b.d?-1:1);saveWk(c,wk,i);renderClient();return}
  const wd=t.closest("[data-wdel]");if(wd){if(!confirm("למחוק את הרישום הזה?"))return;const wk=wkOf(sel),i=wd.dataset.wdel;c.weeks[wk][i].splice(+wd.dataset.j,1);saveWk(c,wk,i);renderClient();return}
+ if(t.id==="woAdd"){const f=$("woForm");f.hidden=!f.hidden;woSw=null;$("woNote").value="";document.querySelectorAll("#woSweat button").forEach(x=>x.classList.remove("on"));return}
+ const sw=t.closest("[data-sw]");if(sw){woSw=sw.dataset.sw==="1";document.querySelectorAll("#woSweat button").forEach(x=>x.classList.toggle("on",x===sw));return}
+ if(t.id==="woSave"){if(woSw==null){toast("תסמן קודם אם הזעת");return}const dd=$("woDay").value;if(!dd)return;
+  (c.wo||(c.wo=[])).push({d:dd,s:woSw,n:$("woNote").value.trim()});c.wo.sort((a,b)=>a.d<b.d?-1:1);
+  const f={wo:c.wo};if(c.tasks.some(x=>x.i==="t6")){dayOf(c,dd).done.t6=true;f["days."+dd]=c.days[dd]}
+  updateDoc(ref(c),f).then(()=>toast("אימון נשמר 💪")).catch(fail);$("woForm").hidden=true;renderClient();return}
+ const wod=t.closest("[data-wodel]");if(wod){if(!confirm("למחוק את האימון הזה?"))return;c.wo.splice(+wod.dataset.wodel,1);saveWo(c);renderClient();return}
  const b=t.closest("[data-n]");if(!b)return;const ta=b.closest(".task").querySelector("textarea");ta.hidden=!ta.hidden;if(!ta.hidden)ta.focus()});
 
 // coach events
@@ -435,7 +472,7 @@ $("ncSave").onclick=async()=>{const name=$("ncName").value.trim(),email=$("ncEma
  try{await setDoc(doc(db,"clients",email),c);await loadAll();coachSel=email;$("newForm").hidden=true;["ncName","ncEmail","ncGoals"].forEach(x=>$(x).value="");renderCoach();toast(name+" נוסף ✓")}catch(e){fail(e)}};
 $("coach").addEventListener("change",e=>{const c=clients.find(x=>x.email===coachSel);
  if(e.target.id==="np"){$("nnL").hidden=e.target.value!=="w";return}
- if(e.target.dataset.wn){const w=c.weekly.find(x=>x.i===e.target.dataset.wn),n=Math.max(1,Math.min(14,+e.target.value||1));w.n=n;saveF(c,{weekly:c.weekly});renderCoach();return}if(e.target.id==="cStart"&&e.target.value){c.start=e.target.value;saveF(c,{start:c.start});renderCoach()}});
+ if(e.target.dataset.wn){const w=c.weekly.find(x=>x.i===e.target.dataset.wn),n=Math.max(1,Math.min(14,+e.target.value||1));w.n=n;saveF(c,{weekly:c.weekly});renderCoach();return}if(e.target.id==="woOn"){c.woOn=e.target.checked;saveF(c,{woOn:c.woOn});renderCoach();return}if(e.target.id==="cStart"&&e.target.value){c.start=e.target.value;saveF(c,{start:c.start});renderCoach()}});
 $("coach").addEventListener("click",e=>{const c=clients.find(x=>x.email===coachSel);
  const cc=e.target.closest("[data-c]");if(cc){coachSel=cc.dataset.c;renderCoach();return}
  if(e.target.id==="asClient"){sel=TODAY;view("client");return}
